@@ -183,6 +183,7 @@ contract MarketMaker is IAMM, AccessControlUpgradeable, UUPSUpgradeable, Reentra
         emit Swapped(amountBIn, amountAOut);
     }
 
+    //let's merge the time lock here - so only the timelock can upgrade the AMM
     function _authorizeUpgrade(address) internal virtual override onlyRole(DEFAULT_ADMIN_ROLE){}
 
     function _msgSender() internal view virtual override(ContextUpgradeable) returns (address) {

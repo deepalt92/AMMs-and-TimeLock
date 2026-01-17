@@ -19,6 +19,7 @@ contract TimedLockedCalled is UUPSUpgradeable, OwnableUpgradeable, AccessControl
     function initialize(address _timeLockContractAddress, address _admin) external initializer(){
         _grantRole(DEFAULT_ADMIN_ROLE, _admin);
         timelockAddress = _timeLockContractAddress;
+        __UUPSUpgradeable_init();
         __Ownable_init(timelockAddress);
         number = 0;
     }
