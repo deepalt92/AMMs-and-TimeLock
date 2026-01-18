@@ -7,6 +7,7 @@ import "@openzeppelin/contracts/utils/math/Math.sol";
 import "@openzeppelin/contracts-upgradeable/token/ERC20/ERC20Upgradeable.sol";
 import "@openzeppelin/contracts-upgradeable/utils/ReentrancyGuardUpgradeable.sol";
 import "@openzeppelin/contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
+import "@openzeppelin/contracts-upgradeable/utils/PausableUpgradeable.sol";
 
 import "./LiquidityToken.sol";
 import "./helpers/Helper.sol";
@@ -20,7 +21,9 @@ using Helper for uint256;
 /// @notice This contract contains only basic level functionality
 /// @dev All function calls are currently implemented without side effects
 
-contract MarketMaker is IAMM, AccessControlUpgradeable, UUPSUpgradeable, ReentrancyGuardUpgradeable {
+contract MarketMaker is IAMM, AccessControlUpgradeable, UUPSUpgradeable, ReentrancyGuardUpgradeable, PausableUpgradeable {
+
+    bytes32 public constant PAUSER_ROLE = keccak256("PAUSER_ROLE");
 
     address public tokenA;
     address public tokenB;
@@ -46,7 +49,7 @@ contract MarketMaker is IAMM, AccessControlUpgradeable, UUPSUpgradeable, Reentra
     /// @param _liquidityToken the address of the LP token 
    
     function initialize(address _tokenA, address _tokenB, address _liquidityToken) external initializer() {
-        _grantRole(DEFAULT_ADMIN_ROLE, msg.sender);
+        
         tokenA = _tokenA;
         tokenB = _tokenB;
         liquidityToken = _liquidityToken;
@@ -55,6 +58,11 @@ contract MarketMaker is IAMM, AccessControlUpgradeable, UUPSUpgradeable, Reentra
         reserveB = 0;
         __ReentrancyGuard_init();
         __AccessControl_init();
+        __Pausable_init();
+
+        _grantRole(DEFAULT_ADMIN_ROLE, msg.sender);
+        _grantRole(PAUSER_ROLE, msg.sender);
+
 
     }
 
@@ -63,7 +71,7 @@ contract MarketMaker is IAMM, AccessControlUpgradeable, UUPSUpgradeable, Reentra
     /// @param amountA amount of token A to add to the pool
     /// @param amountB amount of token B to add to the pool
 
-    function addLiquidity(uint256 amountA, uint256 amountB) public nonReentrant {
+    function addLiquidity(uint256 amountA, uint256 amountB) public nonReentrant whenNotPaused() {
         require(amountA > 0 && amountB > 0, "amount is zero");
 
         uint256 liquidityAmount;
@@ -100,7 +108,7 @@ contract MarketMaker is IAMM, AccessControlUpgradeable, UUPSUpgradeable, Reentra
     /// @dev burns LP tokens and refunds the LP providers proportionally token A and B
     /// @param _liquidity the liquidity the LP provider is refunding
 
-    function removeLiquidity(uint256 _liquidity) public nonReentrant {
+    function removeLiquidity(uint256 _liquidity) public nonReentrant whenNotPaused() {
         require(LiquidityToken(liquidityToken).balanceOf(msg.sender) >= _liquidity, "Not sufficient LP tokens");
 
         uint256 reserveAOut = reserveA * _liquidity / totalLiquidity;
@@ -141,7 +149,7 @@ contract MarketMaker is IAMM, AccessControlUpgradeable, UUPSUpgradeable, Reentra
     /// @param amountAIn the amount of tokenA added in the swap
     /// @param minBOut the minimum expected ouput of tokenB to avoid slippage
 
-    function swapAForB(uint256 amountAIn, uint256 minBOut) public nonReentrant {
+    function swapAForB(uint256 amountAIn, uint256 minBOut) public nonReentrant whenNotPaused() {
 
         uint256 amountBOut = getAmountOut(amountAIn, reserveA, reserveB);
 
@@ -165,7 +173,7 @@ contract MarketMaker is IAMM, AccessControlUpgradeable, UUPSUpgradeable, Reentra
     /// @param amountBIn the amount of tokenB added in the swap
     /// @param minAOut the minimum expected ouput of tokenA to avoid slippage
 
-    function swapBForA(uint256 amountBIn, uint256 minAOut) public nonReentrant {
+    function swapBForA(uint256 amountBIn, uint256 minAOut) public nonReentrant whenNotPaused() {
 
         uint256 amountAOut = getAmountOut(amountBIn, reserveB, reserveA);
         require(amountAOut >= minAOut, "There is slippage");
@@ -181,6 +189,14 @@ contract MarketMaker is IAMM, AccessControlUpgradeable, UUPSUpgradeable, Reentra
         reserveA = reserveA - amountAOut;
 
         emit Swapped(amountBIn, amountAOut);
+    }
+
+    function pause() public onlyRole(PAUSER_ROLE){
+        _pause();
+    }
+
+    function unpause() public onlyRole(PAUSER_ROLE){
+        _unpause();
     }
 
     //let's merge the time lock here - so only the timelock can upgrade the AMM
