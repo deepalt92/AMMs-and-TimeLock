@@ -13,10 +13,15 @@ async function main() {
     const lpToken = (await ethers.deployContract("LiquidityToken", ["Liquidity Token", "LT"], signer1));
     const lpTokenAddress = await lpToken.getAddress();
 
+
+    const collateralToken = (await ethers.deployContract("CollateralToken", ["ipfs://QmQ5vEg9aUVCiiHirSGCqwCpDxVxqSued7uzsfhvznPYhh"], signer1));
+
+    const collateralTokenAddress = await collateralToken.getAddress();
+
     const lendingBorrowingFactory = await ethers.getContractFactory("LendingBorrowing");
 
     // address _token, address _lpToken, address _admin
-    const lendingBorrowing = await upgrades.deployProxy(lendingBorrowingFactory, [tokenAaddress, lpTokenAddress, signer1.address]);
+    const lendingBorrowing = await upgrades.deployProxy(lendingBorrowingFactory, [tokenAaddress, lpTokenAddress, collateralTokenAddress, signer1.address]);
    
     const lendingBorrowingAddress = await lendingBorrowing.getAddress();
 
@@ -60,7 +65,14 @@ async function main() {
     console.log("lending completed for signer2");
 
     //borrower borrows:
-    
+
+    //mint collateral to borrower
+    await collateralToken.connect(signer1).mint(signer3.address, 1);
+    console.log("minting complete for the borrower", await collateralToken.balanceOf(signer3.address));
+
+    //approve the lender contract
+
+    await collateralToken.connect(signer3).approve(lendingBorrowingAddress as string, 1);
     await lendingBorrowing.connect(signer3).borrow(100);
 
     console.log("borrowing requested!");

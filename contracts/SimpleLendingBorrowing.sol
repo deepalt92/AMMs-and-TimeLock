@@ -4,16 +4,19 @@ pragma solidity ^0.8.0;
 
 import "@openzeppelin/contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
 import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import "@openzeppelin/contracts/token/ERC721/IERC721.sol";
 import "@openzeppelin/contracts-upgradeable/access/AccessControlUpgradeable.sol";
 import "@openzeppelin/contracts-upgradeable/utils/PausableUpgradeable.sol";
 import "@openzeppelin/contracts-upgradeable/utils/ReentrancyGuardUpgradeable.sol";
+import "@openzeppelin/contracts/token/ERC721/IERC721Receiver.sol";
 
 import "./LiquidityToken.sol";
 
-contract LendingBorrowing is UUPSUpgradeable, ReentrancyGuardUpgradeable, AccessControlUpgradeable, PausableUpgradeable {
+contract LendingBorrowing is IERC721Receiver, UUPSUpgradeable, ReentrancyGuardUpgradeable, AccessControlUpgradeable, PausableUpgradeable {
 
     address public token;
     address public lpToken;
+    address public collateralToken;
     uint256 public totalTokens;
     uint256 public totalLpTokens;
     bool private withdrawLock;
@@ -21,6 +24,7 @@ contract LendingBorrowing is UUPSUpgradeable, ReentrancyGuardUpgradeable, Access
     mapping(address => uint256) public lent;
     mapping(address => uint256) public lentTime;
     mapping(address => uint256) public depositTime;
+    mapping(address => uint256) public collateral;
 
 
     event Lent(address indexed lender, uint256 indexed amount);
@@ -33,14 +37,17 @@ contract LendingBorrowing is UUPSUpgradeable, ReentrancyGuardUpgradeable, Access
          _disableInitializers();
      }
 
-    function initialize(address _token, address _lpToken, address _admin) external initializer() {
-        token = _token;
-        lpToken = _lpToken;
+    function initialize(address _token, address _lpToken, address _collateralToken, address _admin) external initializer() {
         __UUPSUpgradeable_init();
         __AccessControl_init();
         __Pausable_init();
         __ReentrancyGuard_init();
         _grantRole(DEFAULT_ADMIN_ROLE, _admin);
+
+        token = _token;
+        lpToken = _lpToken;
+        collateralToken = _collateralToken;
+
         totalTokens = 0;
     }
 
@@ -64,7 +71,12 @@ contract LendingBorrowing is UUPSUpgradeable, ReentrancyGuardUpgradeable, Access
     }
 
     function borrow(uint256 _amount) public whenNotPaused() nonReentrant(){
+        require(IERC721(collateralToken).balanceOf(msg.sender) > 0, "no collateral token");
         require(IERC20(token).balanceOf(address(this)) >= _amount, "not sufficient liquidity");
+
+        IERC721(collateralToken).safeTransferFrom(msg.sender, address(this), 1);
+       
+        collateral[msg.sender] += _amount * 3;
         lent[msg.sender] += _amount;
         lentTime[msg.sender] = block.timestamp;
         bool success = IERC20(token).transfer(msg.sender, _amount);
@@ -85,6 +97,9 @@ contract LendingBorrowing is UUPSUpgradeable, ReentrancyGuardUpgradeable, Access
         bool success = IERC20(token).transferFrom(msg.sender, address(this), _amount);
         require(success, "the debt payment failed");
         totalTokens += _amount;
+
+        IERC721(collateralToken).safeTransferFrom(address(this), msg.sender, 1);
+        //require(success, "collateral refund failed");
 
         if (_amount <= lent[msg.sender]){
             lent[msg.sender] -= _amount;
@@ -130,6 +145,15 @@ contract LendingBorrowing is UUPSUpgradeable, ReentrancyGuardUpgradeable, Access
     }
 
     function _authorizeUpgrade(address) internal onlyRole(DEFAULT_ADMIN_ROLE) virtual override {}
+
+    function onERC721Received(
+        address operator,
+        address from,
+        uint256 tokenId,
+        bytes calldata data
+    ) external pure override returns (bytes4) {
+        return IERC721Receiver.onERC721Received.selector;
+    }
 
     uint256[50] private __gap;
 }
