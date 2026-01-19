@@ -73,11 +73,11 @@ async function main() {
     //approve the lender contract
 
     await collateralToken.connect(signer3).approve(lendingBorrowingAddress as string, 1);
-    await lendingBorrowing.connect(signer3).borrow(100);
+    await lendingBorrowing.connect(signer3).borrow(100, 1);
 
     console.log("borrowing requested!");
 
-    await sleep(1000);
+    await sleep(60000);
 
     //approve to pull funds back
     await tokenA.connect(signer3).approve(lendingBorrowingAddress, 100);
